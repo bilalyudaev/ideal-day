@@ -1,0 +1,68 @@
+import { useEffect } from 'react'
+import { Link, NavLink, Navigate, Outlet, Route, Routes } from 'react-router-dom'
+import { Auth, Onboarding } from './Auth'
+import { Forecast } from './Forecast'
+import { usePreferences } from './model'
+import { Profile } from './Profile'
+import { Today } from './Today'
+import { TaskList } from './Tasks'
+import { Brand, Icon } from './ui'
+
+const navigation = [
+  { path: 'today', label: 'Сегодня' },
+  { path: 'forecast', label: 'Прогноз' },
+  { path: 'tasks', label: 'Задачи' },
+  { path: 'profile', label: 'Профиль' },
+] as const
+
+function Shell() {
+  const { theme, toggleTheme, identity, profile } = usePreferences()
+  return <div className="app">
+    <header className="header"><Brand />
+      <nav aria-label="Основная навигация">{navigation.map(({ path, label }) => <NavLink key={path} to={`/${path}`}><Icon name={path} />{label}</NavLink>)}</nav>
+      <div className="header-end header-actions">
+        <span className="chip chronotype">{profile.chronotype}</span>
+        <button className="icon-button" aria-label="Тёмная тема" aria-pressed={theme === 'dark'} onClick={toggleTheme}><Icon name="moon" /></button>
+        <Link className="account" to="/profile"><span className="avatar">{identity.firstName[0]}</span><strong>{identity.firstName} {identity.lastName}</strong></Link>
+      </div>
+    </header>
+    <Outlet />
+    <footer className="footer">
+      <span>© 2026 Идеальный день</span><Link to="/method">О методике</Link>
+      <Link to="/login">Вход</Link><Link to="/today?state=critical">Пример критического дня</Link>
+      <span className="footer-note">Расчёты по теории биоритмов — подсказка для планирования</span>
+    </footer>
+  </div>
+}
+
+function Method() {
+  return <main className="main"><h1>О методике</h1>
+    <div className="method-grid">
+      <section className="card stack"><h2 className="body">● Тело</h2><p>Показатель для планирования физической нагрузки.</p></section>
+      <section className="card stack"><h2 className="mood">■ Настроение</h2><p>Показатель для распределения задач, связанных с общением.</p></section>
+      <section className="card stack"><h2 className="mind">▲ Ум</h2><p>Показатель для задач, требующих внимания и концентрации.</p></section>
+    </div>
+    <section className="card stack"><h2>Как мы используем циклы</h2><p>План и прогноз показывают, как могут выглядеть подсказки по распределению задач.</p><h2>Важно знать</h2><p>Числа и рекомендации в каркасе демонстрационные. Теория биоритмов не даёт медицинских рекомендаций.</p></section>
+  </main>
+}
+
+export function App() {
+  const theme = usePreferences((state) => state.theme)
+  useEffect(() => { document.documentElement.dataset.theme = theme }, [theme])
+  return <Routes>
+    <Route path="/login" element={<Auth key="login" mode="login" />} />
+    <Route path="/register" element={<Auth key="register" mode="register" />} />
+    <Route path="/reset-password" element={<Auth key="reset" mode="reset" />} />
+    <Route path="/new-password" element={<Auth key="new-password" mode="new-password" />} />
+    <Route path="/onboarding" element={<Onboarding />} />
+    <Route element={<Shell />}>
+      <Route index element={<Navigate to="/today" replace />} />
+      <Route path="/today" element={<Today />} />
+      <Route path="/forecast" element={<Forecast />} />
+      <Route path="/tasks" element={<TaskList />} />
+      <Route path="/profile" element={<Profile />} />
+      <Route path="/method" element={<Method />} />
+      <Route path="*" element={<main className="main"><h1>Страница не найдена</h1><Link className="text-link" to="/today">Открыть план дня</Link></main>} />
+    </Route>
+  </Routes>
+}
