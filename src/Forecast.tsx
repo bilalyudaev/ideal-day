@@ -1,45 +1,117 @@
-import { useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
 
-const dayNames = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс']
-const cycles = [
-  { label: 'Тело', key: 'body', points: '30,179 95,160 160,118 225,84 290,76 355,95 420,144 485,187 550,205 615,184 680,145 745,100 810,86 875,107' },
-  { label: 'Настроение', key: 'mood', points: '30,127 95,155 160,180 225,189 290,177 355,150 420,113 485,95 550,88 615,100 680,125 745,153 810,178 875,183' },
-  { label: 'Ум', key: 'mind', points: '30,100 95,79 160,69 225,82 290,107 355,145 420,190 485,206 550,195 615,156 680,118 745,89 810,73 875,80' },
-]
+import { useState } from 'react'
+import { useForecast } from './api/biorhythms'
+import { getTodayStr } from './api/schedule'
+import { cycleColorVar } from './api/labels'
 
 export function Forecast() {
-  const [params, setParams] = useSearchParams()
-  const month = params.get('view') === 'month'
-  const [selectedDay, selectDay] = useState(29)
-  return <main className="main">
-    <div className="page-head">
-      <h1>{month ? 'Октябрь 2026' : '26 октября — 1 ноября'}</h1>
-      <div className="segments">
-        <button className={month ? '' : 'active'} aria-pressed={!month} onClick={() => setParams({})}>Неделя</button>
-        <button className={month ? 'active' : ''} aria-pressed={month} onClick={() => setParams({ view: 'month' })}>Месяц</button>
+  const today = getTodayStr()
+  const [days, setDays] = useState(7)
+
+  const { data: forecast, isLoading, isError } = useForecast(today, days)
+
+  if (isLoading) return <main className="main"><p>Загрузка прогноза...</p></main>
+  if (isError || !forecast) return <main className="main"><p>Ошибка загрузки прогноза.</p></main>
+
+  const chartWidth = 900
+  const chartHeight = 240
+  const paddingX = 40
+  const paddingY = 20
+  
+  // Функция для преобразования значения -100..100 в координату Y
+  const getY = (val: number) => {
+    // 100 => 20 (верх), -100 => 220 (низ)
+    return paddingY + ((100 - val) / 200) * (chartHeight - paddingY * 2)
+  }
+
+  // Функция для преобразования индекса дня в координату X
+  const getX = (index: number) => {
+    if (forecast.length <= 1) return paddingX
+    const step = (chartWidth - paddingX * 2) / (forecast.length - 1)
+    return paddingX + index * step
+  }
+
+  // Генерируем строки координат для полилиний
+  const generatePoints = (cycle: 'physical' | 'emotional' | 'intellectual') => {
+    return forecast.map((p, i) => `${getX(i)},${getY(p.values[cycle])}`).join(' ')
+  }
+
+  // Ближайший критический день
+  const nextCritical = forecast.find(p => p.is_critical)
+
+  return (
+    <main className="main">
+      <div className="page-head">
+        <div>
+          <h1>Прогноз биоритмов</h1>
+          <div className="sub">Ближайшие {days} дней</div>
+        </div>
+        <div className="segments">
+          <button className={days === 7 ? 'active' : ''} onClick={() => setDays(7)}>Неделя</button>
+          <button className={days === 30 ? 'active' : ''} onClick={() => setDays(30)}>Месяц</button>
+        </div>
       </div>
-    </div>
-    {month ? <div className="dashboard">
-      <section className="card stack"><h2>«Ум» в октябре</h2><div className="calendar">
-        {dayNames.map((name) => <span className="muted" key={name}>{name}</span>)}
-        {Array.from({ length: 3 }, (_, index) => <span key={`blank-${index}`} />)}
-        {Array.from({ length: 31 }, (_, index) => {
-          const day = index + 1
-          return <button key={day} aria-pressed={day === selectedDay} className={day === 29 ? 'critical-day' : ''} onClick={() => selectDay(day)}>{day}</button>
-        })}
-      </div></section>
-      <aside className="stack">
-        <section className="card stack"><h2>{selectedDay} октября</h2><p>{selectedDay === 29 ? 'Критический день для «Ум»' : 'День выбран в демонстрационном календаре.'}</p></section>
-        <section className="card stack"><h2>Ближайший критический день</h2><p>29 октября · Ум</p><Link className="button" to="/today?state=critical">План мягкого режима</Link></section>
-      </aside>
-    </div> : <section className="card stack">
-      <div className="section-head"><h2>Три цикла на неделю</h2><div className="legend">{cycles.map(({ key, label }) => <span key={key} className={key}>{label}</span>)}</div></div>
-      <svg className="forecast-chart" viewBox="0 0 906 260" role="img" aria-label="Демонстрационный недельный график трёх циклов">
-        {[55, 100, 145, 190, 235].map((y) => <line key={y} x1="30" x2="875" y1={y} y2={y} stroke="var(--line)" />)}
-        {cycles.map(({ key, points }) => <polyline key={key} className={key} points={points} fill="none" stroke="currentColor" strokeWidth="3" strokeLinejoin="round" />)}
-      </svg>
-      <div className="week-labels">{dayNames.map((name, index) => <span key={name}>{name} {index === 6 ? 1 : index + 26}</span>)}</div>
-    </section>}
-  </main>
+
+      {nextCritical ? (
+        <div className="card" style={{ marginBottom: '20px', background: 'var(--crt)', borderColor: 'var(--cr)' }}>
+          <h2 style={{ color: 'var(--cr)' }}>Ближайший критический день: {nextCritical.date}</h2>
+          <div className="sm mt">В этот день пересекают ноль циклы: {nextCritical.critical_cycles.join(', ')}</div>
+        </div>
+      ) : (
+        <div className="card" style={{ marginBottom: '20px' }}>
+          <h2>Критических дней в этом периоде нет</h2>
+          <div className="sm mt">Отличное время для сложных задач!</div>
+        </div>
+      )}
+
+      {/* График */}
+      <div className="card" style={{ marginBottom: '20px', overflowX: 'auto' }}>
+        <div className="section-head" style={{ marginBottom: '16px' }}>
+          <h2>Три цикла</h2>
+          <div style={{ display: 'flex', gap: '16px' }}>
+            <span style={{ color: cycleColorVar.physical }}>● Тело</span>
+            <span style={{ color: cycleColorVar.emotional }}>■ Настроение</span>
+            <span style={{ color: cycleColorVar.intellectual }}>▲ Ум</span>
+          </div>
+        </div>
+
+        <svg width={chartWidth} height={chartHeight} style={{ display: 'block', minWidth: '100%' }}>
+          {/* Сетка */}
+          <line x1={paddingX} y1={getY(100)} x2={chartWidth - paddingX} y2={getY(100)} stroke="var(--ln)" strokeDasharray="4 4" />
+          <line x1={paddingX} y1={getY(0)} x2={chartWidth - paddingX} y2={getY(0)} stroke="var(--ln)" />
+          <line x1={paddingX} y1={getY(-100)} x2={chartWidth - paddingX} y2={getY(-100)} stroke="var(--ln)" strokeDasharray="4 4" />
+          
+          <text x="0" y={getY(100) + 4} fontSize="12" fill="var(--i2)">+100</text>
+          <text x="0" y={getY(0) + 4} fontSize="12" fill="var(--i2)">0</text>
+          <text x="0" y={getY(-100) + 4} fontSize="12" fill="var(--i2)">-100</text>
+
+          {/* Линии графиков */}
+          <polyline points={generatePoints('physical')} fill="none" stroke={cycleColorVar.physical} strokeWidth="3" strokeLinejoin="round" />
+          <polyline points={generatePoints('emotional')} fill="none" stroke={cycleColorVar.emotional} strokeWidth="3" strokeLinejoin="round" strokeDasharray="8 4" />
+          <polyline points={generatePoints('intellectual')} fill="none" stroke={cycleColorVar.intellectual} strokeWidth="3" strokeLinejoin="round" />
+        </svg>
+      </div>
+
+      {/* Карточки по дням */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))', gap: '12px' }}>
+        {forecast.map((point) => (
+          <div key={point.date} className="card" style={{ padding: '16px', borderColor: point.is_critical ? 'var(--cr)' : 'var(--ln)' }}>
+            <div className="sm mt">{point.date}</div>
+            <div style={{ marginTop: '10px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', color: cycleColorVar.physical }}>
+                <span>Тело</span> <b>{point.values.physical}%</b>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', color: cycleColorVar.emotional }}>
+                <span>Настр.</span> <b>{point.values.emotional}%</b>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', color: cycleColorVar.intellectual }}>
+                <span>Ум</span> <b>{point.values.intellectual}%</b>
+              </div>
+            </div>
+            {point.is_critical && <div className="sm" style={{ color: 'var(--cr)', marginTop: '10px', fontWeight: 600 }}>◆ Критический</div>}
+          </div>
+        ))}
+      </div>
+    </main>
+  )
 }

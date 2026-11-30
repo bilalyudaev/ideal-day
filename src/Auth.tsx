@@ -3,6 +3,8 @@ import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Link, useNavigate } from 'react-router-dom'
 import { z } from 'zod'
+import { login } from './api/auth'
+import { ApiError } from './api/client'
 import { chronotypes, profileSchema, usePreferences, type ProfileInput } from './model'
 import { Brand, Field } from './ui'
 
@@ -50,27 +52,37 @@ export function Auth({ mode }: { mode: Mode }) {
   const { register, handleSubmit, formState: { errors } } = useForm<AuthValues>({ resolver: zodResolver(schemas[mode]) })
   const hasSocial = mode === 'login' || mode === 'register'
 
-  function submit(values: AuthValues) {
-    if (mode === 'reset') {
-      setNotice('В деморежиме письмо не отправляется.')
+  const submit = handleSubmit(async (values) => {
+    setNotice('')
+    if (mode !== 'login') {
+      setNotice('Деморежим: этот сценарий подключим позже.')
       return
     }
-    if (mode === 'new-password') {
-      setNotice('В деморежиме пароль не сохраняется.')
-      return
+    try {
+      await login(values.email!, values.password!)
+      navigate('/today', { replace: true })
+    } catch (err) {
+      if (err instanceof ApiError) {
+        if (err.status === 401) setNotice('Неверные email или пароль')
+        else setNotice(err.message)
+      } else {
+        setNotice('Не удалось войти. Попробуйте позже.')
+      }
     }
-    if (values.email) usePreferences.getState().saveIdentity({ ...usePreferences.getState().identity, email: values.email })
-    navigate(mode === 'register' ? '/onboarding' : '/today')
-  }
+  })
 
   return <AuthLayout register={mode === 'login'}>
-    <form className="form auth-form" onSubmit={handleSubmit(submit)} noValidate>
+    <form className="form auth-form" onSubmit={submit} noValidate>
       <div><h1>{title}</h1><p className="muted">{description}</p></div>
-      {mode !== 'new-password' && <Field title="Email" error={errors.email?.message}><input type="email" placeholder="name@example.com" autoComplete="email" {...register('email')} /></Field>}
+      {mode !== 'new-password' && <Field title="Email" error={errors.email?.message}>
+        <input type="email" placeholder="name@example.com" autoComplete="email" {...register('email')} />
+      </Field>}
       {mode !== 'reset' && <Field title={mode === 'new-password' ? 'Новый пароль' : 'Пароль'} error={errors.password?.message}>
         <input type="password" autoComplete={mode === 'login' ? 'current-password' : 'new-password'} {...register('password')} />
       </Field>}
-      {mode === 'new-password' && <Field title="Повторите пароль" error={errors.confirm?.message}><input type="password" autoComplete="new-password" {...register('confirm')} /></Field>}
+      {mode === 'new-password' && <Field title="Повторите пароль" error={errors.confirm?.message}>
+        <input type="password" autoComplete="new-password" {...register('confirm')} />
+      </Field>}
       {mode === 'login' && <Link className="text-link" to="/reset-password">Забыли пароль?</Link>}
       <button className="button primary">{action}</button>
       {hasSocial && <div className="social">{['Google', 'ВКонтакте', 'Яндекс'].map((provider) =>
