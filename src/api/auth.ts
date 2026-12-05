@@ -11,8 +11,8 @@ export async function login(email: string, password: string): Promise<User> {
   const body = new URLSearchParams({ username: email, password })
   const res = await api.post<LoginResponse>('/auth/login', body)
   // Сохраняем токен сразу, чтобы следующий запрос ушёл с Bearer
-  useAuthStore.getState().setAuth(res.access_token, null as unknown as User)
-  const user = await getMe()
+  useAuthStore.getState().setAuth(res.access_token, null)
+  const user = await getMe().catch(error => { useAuthStore.getState().clear(); throw error })
   useAuthStore.getState().setAuth(res.access_token, user)
   return user
 }

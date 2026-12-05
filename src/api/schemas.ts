@@ -52,7 +52,7 @@ export type UpdateProfileForm = z.infer<typeof updateProfileSchema>
 
 // ---------- Задача ----------
 export const createTaskSchema = z.object({
-  title: z.string().trim().min(1, 'Введите название').max(255, 'Слишком длинное название'),
+  title: z.string().trim().min(1, 'Введите название').max(200, 'Слишком длинное название'),
   type: taskTypeEnum,
   duration_minutes: z
     .number({ invalid_type_error: 'Укажите длительность' })

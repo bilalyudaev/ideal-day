@@ -1,55 +1,9 @@
-// src/Tasks.tsx
 import { useState } from 'react'
+import { useMutation,useQueryClient } from '@tanstack/react-query'
 import { useTasks } from './api/tasks'
-import { taskTypeLabels, taskStatusLabels } from './api/labels'
-import type { TaskType, TaskStatus } from './api/types'
+import { api } from './api/client'
+import { getTodayStr,useSchedule } from './api/schedule'
+import { taskTypeLabels,taskStatusLabels } from './api/labels'
+import type { Task } from './api/types'
 import { TaskModal } from './components/TaskModal'
-
-export function TaskList() {
-  const [filter, setFilter] = useState<string | undefined>(undefined)
-  const [isModalOpen, setIsModalOpen] = useState(false)
-  
-  const { data: tasks, isLoading, isError } = useTasks(filter)
-
-  if (isLoading) return <main className="main"><p>Загрузка задач...</p></main>
-  if (isError) return <main className="main"><p style={{color: 'red'}}>Ошибка загрузки задач.</p></main>
-
-  return (
-    <main className="main">
-      <div className="page-head">
-        <div>
-          <h1>Задачи</h1>
-          <div className="sub">Всего: {tasks?.length || 0}</div>
-        </div>
-        <button className="button primary" onClick={() => setIsModalOpen(true)}>
-          + Добавить задачу
-        </button>
-      </div>
-
-      {/* Фильтры */}
-      <div style={{ display: 'flex', gap: '10px', marginBottom: '20px' }}>
-        <button className={`button ${!filter ? 'active' : ''}`} onClick={() => setFilter(undefined)}>Все</button>
-        <button className={`button ${filter === 'not_done' ? 'active' : ''}`} onClick={() => setFilter('not_done')}>Не выполненные</button>
-        <button className={`button ${filter === 'done' ? 'active' : ''}`} onClick={() => setFilter('done')}>Выполненные</button>
-      </div>
-
-      {/* Список задач */}
-      <div className="card">
-        {tasks?.map(task => (
-          <div key={task.id} style={{ borderBottom: '1px solid var(--ln)', padding: '12px 0' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-              <strong>{task.title}</strong>
-              <span className="chip">{taskTypeLabels[task.type as TaskType]}</span>
-            </div>
-            <div className="sub" style={{ fontSize: '13px', marginTop: '4px' }}>
-              {task.duration_minutes} мин · Статус: {taskStatusLabels[task.status as TaskStatus]}
-            </div>
-          </div>
-        ))}
-        {tasks?.length === 0 && <p className="sub">Задач пока нет.</p>}
-      </div>
-
-      <TaskModal isOpen={isModalOpen} onClose={() => setIsModalOpen(false)} />
-    </main>
-  )
-}
+export function TaskList(){const [filter,setFilter]=useState('all');const [open,setOpen]=useState(false);const [editing,setEditing]=useState<number|null>(null);const [title,setTitle]=useState('');const qc=useQueryClient();const {data:tasks,isLoading,error}=useTasks();const today=getTodayStr();const plan=useSchedule(today);const mutation=useMutation({mutationFn:({id,patch}:{id:number;patch?:{title?:string;status?:'done'|'not_done'}})=>patch?api.patch<Task>(`/tasks/${id}`,patch):api.delete(`/tasks/${id}`),onSuccess:()=>{setEditing(null);void qc.invalidateQueries({queryKey:['tasks']});void qc.invalidateQueries({queryKey:['schedule']})}});const end=new Date(today+'T12:00:00');end.setDate(end.getDate()+6);const rows=(tasks||[]).filter(t=>filter==='all'||(filter==='done'?t.status==='done':filter==='today'?plan.data?.slots.some(s=>s.task_id===t.id)||t.due_datetime?.slice(0,10)===today:!!t.due_datetime&&t.due_datetime.slice(0,10)>=today&&t.due_datetime.slice(0,10)<=end.toLocaleDateString('sv-SE')));return <main className="main"><div className="page-head"><div><div className="sub">{tasks?.length||0} задач, из них {tasks?.filter(t=>t.status==='done').length||0} выполнено</div><h1>Задачи</h1></div><button className="button primary" onClick={()=>setOpen(true)}>+ Добавить задачу</button></div><section className="card"><div className="segments">{[['all','Все'],['today','Сегодня'],['week','На неделе'],['done','Выполненные']].map(([k,v])=><button key={k} className={filter===k?'active':''} onClick={()=>setFilter(k)}>{v}</button>)}</div>{filter==='week'&&<p className="small muted">По сроку задачи на ближайшие 7 дней</p>}{isLoading&&<p>Загрузка…</p>}{error&&<p role="alert">{error.message}</p>}{mutation.error&&<p role="alert">{mutation.error.message}</p>}{rows.map(t=><div className="task-row" key={t.id}><input aria-label={'Статус '+t.title} type="checkbox" checked={t.status==='done'} disabled={mutation.isPending} onChange={e=>mutation.mutate({id:t.id,patch:{status:e.target.checked?'done':'not_done'}})}/><div className="task-main">{editing===t.id?<form className="actions" onSubmit={e=>{e.preventDefault();mutation.mutate({id:t.id,patch:{title:title.trim()}})}}><input required maxLength={200} value={title} onChange={e=>setTitle(e.target.value)}/><button className="button" disabled={!title.trim()||mutation.isPending}>Сохранить</button></form>:<strong style={{textDecoration:t.status==='done'?'line-through':undefined}}>{t.title}</strong>}<p className="sub small">{taskStatusLabels[t.status]}{t.description&&' · '+t.description}</p></div><span className="chip">{taskTypeLabels[t.type]}</span><span className="small muted">{t.due_datetime?'до '+t.due_datetime.slice(0,10):'Без срока'}</span><span>{t.duration_minutes} мин</span><button className="button" onClick={()=>{setEditing(t.id);setTitle(t.title)}}>Изменить</button><button className="button" disabled={mutation.isPending} onClick={()=>{if(window.confirm('Удалить задачу?'))mutation.mutate({id:t.id})}}>Удалить</button></div>)}{!isLoading&&!rows.length&&<p className="muted">Задач нет.</p>}</section><TaskModal isOpen={open} onClose={()=>setOpen(false)}/></main>}

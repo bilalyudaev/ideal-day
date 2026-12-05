@@ -7,6 +7,7 @@ import { useCreateTask } from '../api/tasks'
 type Props = {
   isOpen: boolean
   onClose: () => void
+  onCreated?: () => void
 }
 
 // Иконки для типов задач (упрощенные SVG)
@@ -17,7 +18,7 @@ const typeIcons = {
   routine: null
 }
 
-export function TaskModal({ isOpen, onClose }: Props) {
+export function TaskModal({ isOpen, onClose, onCreated }: Props) {
   const createTask = useCreateTask()
 
   const { register, handleSubmit, reset, watch, setValue, formState: { errors } } = useForm<CreateTaskForm>({
@@ -31,10 +32,11 @@ export function TaskModal({ isOpen, onClose }: Props) {
   if (!isOpen) return null
 
   const onSubmit = (data: CreateTaskForm) => {
-    createTask.mutate(data, {
+    createTask.mutate({ ...data, due_datetime: data.due_datetime || undefined }, {
       onSuccess: () => {
         onClose()
         reset()
+        onCreated?.()
       }
     })
   }
@@ -91,6 +93,10 @@ export function TaskModal({ isOpen, onClose }: Props) {
             </div>
           </div>
 
+          <label className="field">Срок<input type="datetime-local" {...register('due_datetime')}/></label>
+          <label className="field">Описание<input {...register('description')}/></label>
+          {Object.values(errors).map((e,i)=><p className="error" key={i}>{e.message}</p>)}
+          {createTask.error&&<p role="alert" className="error">{createTask.error.message}</p>}
           {/* Информационный баннер как в дизайне */}
           <div className="bn" style={{ background: 'var(--mt)', borderColor: 'var(--m)', padding: '16px' }}>
             <svg width="18" height="18" viewBox="0 0 14 14" style={{ fill: 'var(--m)', stroke: 'var(--m)', strokeWidth: 1, flex: 'none' }}><path d="M7 1.5 13 12.5H1z" strokeLinejoin="round"/></svg>

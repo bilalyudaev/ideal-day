@@ -7,7 +7,8 @@ export function RequireAuth() {
   const user = useAuthStore((s) => s.user)
   const location = useLocation()
 
-  if (!token || !user) {
+  if (token && !user) return <main className="main">Загрузка профиля…</main>
+  if (!token) {
     return <Navigate to="/login" replace state={{ from: location.pathname }} />
   }
   return <Outlet />

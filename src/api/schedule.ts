@@ -3,7 +3,7 @@ import { api } from './client'
 import type { Plan } from './types'
 
 // Хелпер для получения сегодняшней даты в формате YYYY-MM-DD
-export const getTodayStr = () => new Date().toISOString().slice(0, 10)
+export const getTodayStr = () => new Date().toLocaleDateString('sv-SE')
 
 export function useSchedule(date: string) {
   return useQuery({

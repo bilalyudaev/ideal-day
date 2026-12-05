@@ -2,7 +2,7 @@
 import { useState } from 'react'
 import { useForecast } from './api/biorhythms'
 import { getTodayStr } from './api/schedule'
-import { cycleColorVar } from './api/labels'
+import { cycleColorVar, cycleLabels } from './api/labels'
 
 export function Forecast() {
   const today = getTodayStr()
@@ -47,6 +47,7 @@ export function Forecast() {
           <div className="sub">Ближайшие {days} дней</div>
         </div>
         <div className="segments">
+          <button className={days === 1 ? 'active' : ''} onClick={() => setDays(1)}>День</button>
           <button className={days === 7 ? 'active' : ''} onClick={() => setDays(7)}>Неделя</button>
           <button className={days === 30 ? 'active' : ''} onClick={() => setDays(30)}>Месяц</button>
         </div>
@@ -55,7 +56,7 @@ export function Forecast() {
       {nextCritical ? (
         <div className="card" style={{ marginBottom: '20px', background: 'var(--crt)', borderColor: 'var(--cr)' }}>
           <h2 style={{ color: 'var(--cr)' }}>Ближайший критический день: {nextCritical.date}</h2>
-          <div className="sm mt">В этот день пересекают ноль циклы: {nextCritical.critical_cycles.join(', ')}</div>
+          <div className="sm mt">В этот день пересекают ноль циклы: {nextCritical.critical_cycles.map(c=>cycleLabels[c]).join(', ')}</div>
         </div>
       ) : (
         <div className="card" style={{ marginBottom: '20px' }}>
